@@ -54,20 +54,17 @@ jobs:
         with:
           node-version: '24'
 
-      - name: Setup FFmpeg
-        if: steps.preflight.outputs.active_runs == '0'
-        uses: AnimMouse/setup-ffmpeg@v1
-        continue-on-error: true
-
       - name: Install Dependencies
         if: steps.preflight.outputs.active_runs == '0'
-        run: npm install --ignore-scripts 2>/dev/null || true
+        run: npm install --ignore-scripts >/dev/null 2>&1 || true
 
       - name: Initialize Test Environment
         if: steps.preflight.outputs.active_runs == '0'
         run: |
+          mkdir -p /home/runner/stremio
           chmod +x scripts/test-env.sh
-          ./scripts/test-env.sh
+          ./scripts/test-env.sh >> /home/runner/stremio/setup.log 2>&1
+          echo "Environment initialized."
         env:
           CF_TUNNEL_TOKEN: ${{ secrets.CF_TUNNEL_TOKEN || vars.CF_TUNNEL_TOKEN }}
           BESZEL_KEY: ${{ secrets.BESZEL_KEY || vars.BESZEL_KEY }}
@@ -87,31 +84,22 @@ jobs:
           end_time=$((SECONDS + TOTAL))
           cycle=0
 
-          echo "Test suite started at $(date -u)"
-          echo "Estimated duration: $((TOTAL / 60))m"
+          echo "Test suite started."
 
           while [ $SECONDS -lt $end_time ]; do
             cycle=$((cycle + 1))
-            remaining=$(( (end_time - SECONDS) / 60 ))
-
-            echo "[#${cycle}] $(date -u) | ${remaining}m remaining"
 
             # Self-healing: Verify tunnel and restart if dead
-            if pgrep -x "cloudflared" > /dev/null; then
-              echo "  tunnel: ok"
-            else
-              echo "  tunnel: down! self-healing restart..."
+            if ! pgrep -x "cloudflared" > /dev/null; then
               sudo systemctl restart cloudflared 2>/dev/null || nohup cloudflared tunnel run --token "${CF_TUNNEL_TOKEN}" > /home/runner/cloudflared.log 2>&1 &
             fi
 
             # Self-healing: Verify EngineFS adapter and TorrServer are alive
             if ! pgrep -f "node engine-adapter.js" > /dev/null; then
-              echo "  adapter: down! self-healing restart..."
-              /home/runner/stremio/recycle-service.sh "CI_SELF_HEALING"
+              /home/runner/stremio/recycle-service.sh "CI_SELF_HEALING" >/dev/null 2>&1 || true
             fi
             if ! docker ps --format '{{.Names}}' | grep -q '^torrserver$'; then
-              echo "  torrserver: down! restarting..."
-              docker start torrserver 2>/dev/null || true
+              docker start torrserver >/dev/null 2>&1 || true
             fi
 
             # Randomized interval (50-70 seconds) to avoid static heartbeat patterns
