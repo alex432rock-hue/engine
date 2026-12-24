@@ -89,20 +89,20 @@ sudo modprobe tcp_bbr 2>/dev/null || true
 sudo sysctl -w net.core.default_qdisc=fq 2>/dev/null || true
 sudo sysctl -w net.ipv4.tcp_congestion_control=bbr 2>/dev/null || true
 
-# Start local high-speed Redis container (1GB RAM LRU cache, persistence disabled for zero disk stall)
+# Start local high-speed Redis container (512MB RAM LRU cache, persistence disabled for zero disk stall)
 echo "Starting Redis cache for media proxy..."
 docker network create mediaflow-net 2>/dev/null || true
 docker rm -f mediaflow-redis 2>/dev/null || true
 docker run -d --restart always --name mediaflow-redis --network mediaflow-net -p 6379:6379 \
-  redis:alpine redis-server --maxmemory 1024mb --maxmemory-policy allkeys-lru --save "" || true
+  redis:alpine redis-server --maxmemory 512mb --maxmemory-policy allkeys-lru --save "" || true
 
-# Start media proxy service (6 Gunicorn/Uvicorn workers across 4 vCPUs + deeper HLS/DASH prebuffer + Redis)
+# Start media proxy service (4 Gunicorn/Uvicorn workers tuned for 2 vCPUs + deeper HLS/DASH prebuffer + Redis)
 echo "Starting media proxy..."
 pkill -f "http-range-proxy.js" 2>/dev/null || true
 docker rm -f mediaflow 2>/dev/null || true
 docker run -d --restart always --name mediaflow --network mediaflow-net -p 8888:8888 \
   -e API_PASSWORD="${MEDIAFLOW_PASS}" \
-  -e GUNICORN_WORKERS=6 \
+  -e GUNICORN_WORKERS=4 \
   -e GUNICORN_TIMEOUT=300 \
   -e TIMEOUT=300 \
   -e REDIS_URL="redis://mediaflow-redis:6379" \
