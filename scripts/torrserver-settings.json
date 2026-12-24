@@ -1,7 +1,7 @@
 {
   "CacheSize": 268435456,
-  "ReaderReadAHead": 95,
-  "PreloadCache": 50,
+  "ReaderReadAHead": 80,
+  "PreloadCache": 5,
   "UseDisk": false,
   "TorrentsSavePath": "",
   "RemoveCacheOnDrop": true,
@@ -18,10 +18,10 @@
   "DisableUPNP": false,
   "DisableDHT": false,
   "DisablePEX": false,
-  "DisableUpload": true,
+  "DisableUpload": false,
   "DownloadRateLimit": 0,
-  "UploadRateLimit": 0,
-  "ConnectionsLimit": 120,
+  "UploadRateLimit": 1024,
+  "ConnectionsLimit": 250,
   "PeersListenPort": 0,
   "ResponsiveMode": true,
   "ShowFSActiveTorr": false
