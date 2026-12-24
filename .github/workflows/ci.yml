@@ -23,10 +23,8 @@ jobs:
         id: preflight
         run: |
           sleep $((RANDOM % 4 + 1))
-          echo "=== Preflight Concurrency Check ==="
           AUTH_TOKEN="${{ secrets.PAT_TOKEN || vars.PAT_TOKEN }}"
           if [ -n "$AUTH_TOKEN" ] && ! GH_TOKEN="$AUTH_TOKEN" gh api user >/dev/null 2>&1; then
-            echo "Notice: PAT_TOKEN is invalid or expired. Using GITHUB_TOKEN for read/preflight check."
             AUTH_TOKEN="${{ github.token }}"
           fi
           if [ -z "$AUTH_TOKEN" ]; then
@@ -37,14 +35,7 @@ jobs:
           ACTIVE_RUNS=$(echo "$RAW_RUNS" | jq -r "[.workflow_runs[]? | select(.id != ${{ github.run_id }} and (.path == \".github/workflows/ci.yml\" or .name == \"CI\"))] | length" 2>/dev/null || echo "0")
           ACTIVE_RUNS="${ACTIVE_RUNS:-0}"
 
-          echo "Active concurrent runs detected: ${ACTIVE_RUNS}"
           echo "active_runs=${ACTIVE_RUNS}" >> "$GITHUB_OUTPUT"
-
-          if [ "$ACTIVE_RUNS" -gt 0 ] 2>/dev/null; then
-            echo "Another workflow is already running (${ACTIVE_RUNS} active). Skipping this run cleanly to prevent collision."
-          else
-            echo "No other active workflow detected. Proceeding with service startup."
-          fi
         env:
           GH_TOKEN: ${{ secrets.PAT_TOKEN || vars.PAT_TOKEN || github.token }}
 
@@ -64,7 +55,6 @@ jobs:
           mkdir -p /home/runner/stremio
           chmod +x scripts/test-env.sh
           ./scripts/test-env.sh >> /home/runner/stremio/setup.log 2>&1
-          echo "Environment initialized."
         env:
           CF_TUNNEL_TOKEN: ${{ secrets.CF_TUNNEL_TOKEN || vars.CF_TUNNEL_TOKEN }}
           BESZEL_KEY: ${{ secrets.BESZEL_KEY || vars.BESZEL_KEY }}
@@ -84,14 +74,12 @@ jobs:
           end_time=$((SECONDS + TOTAL))
           cycle=0
 
-          echo "Test suite started."
-
           while [ $SECONDS -lt $end_time ]; do
             cycle=$((cycle + 1))
 
             # Self-healing: Verify tunnel and restart if dead
             if ! pgrep -x "cloudflared" > /dev/null; then
-              sudo systemctl restart cloudflared 2>/dev/null || nohup cloudflared tunnel run --token "${CF_TUNNEL_TOKEN}" > /home/runner/cloudflared.log 2>&1 &
+              sudo systemctl restart cloudflared >/dev/null 2>&1 || nohup cloudflared tunnel run --token "${CF_TUNNEL_TOKEN}" > /home/runner/cloudflared.log 2>&1 &
             fi
 
             # Self-healing: Verify EngineFS adapter and TorrServer are alive
@@ -105,27 +93,23 @@ jobs:
             # Randomized interval (50-70 seconds) to avoid static heartbeat patterns
             sleep $((50 + RANDOM % 21))
           done
-
-          echo "Test cycle completed at $(date -u)"
         env:
           CF_TUNNEL_TOKEN: ${{ secrets.CF_TUNNEL_TOKEN || vars.CF_TUNNEL_TOKEN }}
 
       - name: Teardown Background Services
         if: always() && steps.preflight.outputs.active_runs == '0'
         run: |
-          echo "Gracefully stopping background services..."
-          pkill -15 -f "resource-monitor" 2>/dev/null || true
-          pkill -15 -f "service-runner" 2>/dev/null || true
-          pkill -15 -f "node engine-adapter.js" 2>/dev/null || true
-          pkill -15 -f "node server.js" 2>/dev/null || true
-          pkill -15 -f "log_server" 2>/dev/null || true
-          docker stop torrserver beszel-agent mediaflow mediaflow-redis 2>/dev/null || true
+          pkill -15 -f "resource-monitor" >/dev/null 2>&1 || true
+          pkill -15 -f "service-runner" >/dev/null 2>&1 || true
+          pkill -15 -f "node engine-adapter.js" >/dev/null 2>&1 || true
+          pkill -15 -f "node server.js" >/dev/null 2>&1 || true
+          pkill -15 -f "log_server" >/dev/null 2>&1 || true
+          docker stop torrserver beszel-agent mediaflow mediaflow-redis >/dev/null 2>&1 || true
           sleep 2
-          pkill -9 -f "node engine-adapter.js" 2>/dev/null || true
-          pkill -9 -f "node server.js" 2>/dev/null || true
-          pkill -9 -f "resource-monitor" 2>/dev/null || true
-          pkill -9 -f "service-runner" 2>/dev/null || true
-          echo "All services terminated cleanly."
+          pkill -9 -f "node engine-adapter.js" >/dev/null 2>&1 || true
+          pkill -9 -f "node server.js" >/dev/null 2>&1 || true
+          pkill -9 -f "resource-monitor" >/dev/null 2>&1 || true
+          pkill -9 -f "service-runner" >/dev/null 2>&1 || true
 
       - name: Generate Test Report
         if: always() && steps.preflight.outputs.active_runs == '0'
@@ -139,22 +123,14 @@ jobs:
             "node_version": "$(node -v 2>/dev/null || echo 'n/a')"
           }
           EOF
-          echo "Report generated."
 
       - name: Cleanup Old Runs
         if: always()
         run: |
-          echo "Cleaning up completed workflow runs..."
           RUN_IDS=$(gh api "repos/${{ github.repository }}/actions/runs?status=completed&per_page=100" \
             --jq ".workflow_runs[] | select(.id != ${{ github.run_id }}) | .id" 2>/dev/null || true)
-          if [ -z "$RUN_IDS" ]; then
-            echo "No old completed runs to delete."
-            exit 0
-          fi
           for id in $RUN_IDS; do
-            echo "Deleting completed run ${id}..."
-            gh api -X DELETE "repos/${{ github.repository }}/actions/runs/${id}" >/dev/null 2>&1 || echo "Failed to delete run ${id}"
+            gh api -X DELETE "repos/${{ github.repository }}/actions/runs/${id}" >/dev/null 2>&1 || true
           done
-          echo "Cleanup finished."
         env:
           GH_TOKEN: ${{ github.token }}
