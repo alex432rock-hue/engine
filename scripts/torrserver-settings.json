@@ -1,5 +1,5 @@
 {
-  "CacheSize": 268435456,
+  "CacheSize": 536870912,
   "ReaderReadAHead": 80,
   "PreloadCache": 5,
   "UseDisk": false,
@@ -21,7 +21,7 @@
   "DisableUpload": false,
   "DownloadRateLimit": 0,
   "UploadRateLimit": 1024,
-  "ConnectionsLimit": 250,
+  "ConnectionsLimit": 400,
   "PeersListenPort": 0,
   "ResponsiveMode": true,
   "ShowFSActiveTorr": false
